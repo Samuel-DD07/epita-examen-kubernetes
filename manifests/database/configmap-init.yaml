@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: db
+data:
+  10-compte-backend.sh: |
+    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+      -v app_user="$APP_DB_USER" -v app_password="$APP_DB_PASSWORD" -v db="$POSTGRES_DB" <<'SQL'
+    SELECT format('CREATE ROLE %I LOGIN', :'app_user')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app_user') \gexec
+    ALTER ROLE :"app_user" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
+    GRANT CONNECT ON DATABASE :"db" TO :"app_user";
+    GRANT USAGE, CREATE ON SCHEMA public TO :"app_user";
+    SELECT format('ALTER TABLE public.items OWNER TO %I', :'app_user')
+      WHERE to_regclass('public.items') IS NOT NULL \gexec
+    SQL
